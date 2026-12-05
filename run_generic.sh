@@ -31,8 +31,9 @@ echo "=== [$GEN] production: nev=$NEV outdir=$OUTDIR seed=${SEED:-<default>} ===
 # generate.sh; the other key4hep generators still need their own seed wiring (TODO).
 if [ -n "$SEED" ]; then
   export SHERPA_SEED="$SEED"
+  export PYTHIA_SEED="$SEED"                         # read by closure_gen (pythia8_key4hep)
   export DELSIM_NRUN="$(( 3000 + SEED % 88000 ))"   # DELSIM RNG range proven by the native pipeline
-  echo "    seed=$SEED -> SHERPA_SEED=$SHERPA_SEED  DELSIM_NRUN=$DELSIM_NRUN"
+  echo "    seed=$SEED -> SHERPA_SEED/PYTHIA_SEED=$SEED  DELSIM_NRUN=$DELSIM_NRUN"
 fi
 
 # 1) generate -> events.hepmc3  (each generate.sh sources key4hep in its own process)
@@ -47,7 +48,7 @@ echo "--- generate $NEV_GEN events (DELSIM NEVMAX target=$NEV + $GEN_BUFFER buff
 case "$GEN" in
   sherpa|herwig)    bash "$GENDIR/generate.sh" "$NEV_GEN" "$OUTDIR" ;;
   kkmc)             bash "$GENDIR/generate.sh" "$NEV_GEN" 91.187 "$OUTDIR" ;;
-  pythia8_key4hep)  bash "$GENDIR/generate.sh" "$NEV_GEN" "" "$OUTDIR" ;;
+  pythia8_key4hep)  bash "$GENDIR/generate.sh" "$NEV_GEN" "${PYTHIA_CONFIG:-}" "$OUTDIR" ;;   # e.g. generators/pythia8/config_z_bb.txt
   whizard)          bash "$GENDIR/generate.sh" "$OUTDIR" "$NEV_GEN" ;;   # n_events override (2nd arg)
   *) echo "ERROR: unknown generator '$GEN'"; exit 1 ;;
 esac
