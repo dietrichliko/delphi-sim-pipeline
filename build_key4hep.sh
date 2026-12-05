@@ -20,6 +20,7 @@
 set -uo pipefail
 
 KEY4HEP_SETUP="${KEY4HEP_SETUP:-/cvmfs/sw.hsf.org/key4hep/setup.sh}"
+source "$(dirname "${BASH_SOURCE[0]}")/k4_reexec.sh" "$@"   # RHEL10 etc. -> re-run in key4hep EL9 image
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 

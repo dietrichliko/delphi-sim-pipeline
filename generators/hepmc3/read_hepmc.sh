@@ -13,6 +13,7 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KEY4HEP_SETUP="${KEY4HEP_SETUP:-/cvmfs/sw.hsf.org/key4hep/setup.sh}"
+source "$(dirname "${BASH_SOURCE[0]}")/../../k4_reexec.sh" "$@"   # RHEL10 etc. -> re-run in key4hep EL9 image
 
 IN="${1:?usage: read_hepmc.sh <input.hepmc> [out=fort.26] [--no-audit]}"
 OUT="${2:-fort.26}"

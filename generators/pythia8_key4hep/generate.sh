@@ -10,6 +10,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 KEY4HEP_SETUP="${KEY4HEP_SETUP:-/cvmfs/sw.hsf.org/key4hep/setup.sh}"
+source "$(dirname "${BASH_SOURCE[0]}")/../../k4_reexec.sh" "$@"   # RHEL10 etc. -> re-run in key4hep EL9 image
 NEV="${1:-20}"; CFG="${2:-}"; OUTDIR="${3:-$PWD/pythia8_key4hep_run}"
 
 set +u; source "$KEY4HEP_SETUP" >/dev/null 2>&1; set -u

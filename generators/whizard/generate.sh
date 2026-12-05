@@ -12,6 +12,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KEY4HEP_SETUP="${KEY4HEP_SETUP:-/cvmfs/sw.hsf.org/key4hep/setup.sh}"
+source "$(dirname "${BASH_SOURCE[0]}")/../../k4_reexec.sh" "$@"   # RHEL10 etc. -> re-run in key4hep EL9 image
 OUTDIR="${1:-$PWD/whizard_run}"
 NEV="${2:-}"   # optional event count; overrides n_events in zhad.sin (so run_generic.sh's buffer applies)
 
