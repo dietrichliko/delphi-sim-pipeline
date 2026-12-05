@@ -26,11 +26,29 @@ NRUN="${DELSIM_NRUN:-100001}"     # DELSIM run number = its RNG seed; vary per j
 [ -s "$SIF" ]    || { echo "ERROR: .sif not found: $SIF"; exit 1; }
 command -v singularity >/dev/null || { echo "ERROR: singularity not on this host (run on lxplus)"; exit 1; }
 
-aklog 2>/dev/null || true
+command -v aklog >/dev/null && { aklog 2>/dev/null || true; }
+
+# Host binds. lxplus: /afs + CERN /eos (DELPHI_DDB=/eos/opendata/delphi/condition-data).
+# Sites without CERN EOS (e.g. CBE.next, where /eos is the Vienna EOS): use the identical
+# condition data on CVMFS. Bind the whole /cvmfs (the image has an empty /cvmfs mount point;
+# apptainer here cannot create nested ones like /eos/opendata/...) and point DELPHI_DDB at it.
+# Do NOT bind the foreign /eos. Override the location with $DELPHI_DDB_HOST (must be under /cvmfs).
+DDB_IN=/eos/opendata/delphi/condition-data
+BINDS=()
+[ -d /afs/cern.ch ] && BINDS+=(--bind /afs:/afs)
+if [ -d "$DDB_IN" ]; then
+  BINDS+=(--bind /eos:/eos)
+else
+  DDB_HOST="${DELPHI_DDB_HOST:-/cvmfs/delphi.cern.ch/condition-data}"
+  [ -s "$DDB_HOST/DBgeom.dat" ] || { echo "ERROR: no DELPHI condition data ($DDB_IN or $DDB_HOST)"; exit 1; }
+  BINDS+=(--bind /cvmfs:/cvmfs)
+  export APPTAINERENV_DELPHI_DDB="$DDB_HOST" SINGULARITYENV_DELPHI_DDB="$DDB_HOST"
+fi
+echo "binds: ${BINDS[*]}"
 echo "HOST=$(hostname)  fadgen=$FADGEN  nev=$NEVMAX ebeam=$EBEAM ver=$VERSION nrun=$NRUN"
 echo "host LD_LIBRARY_PATH (must be clean, no key4hep): '${LD_LIBRARY_PATH:-<empty>}'"
 
-SCRATCH_ROOT="$(mktemp -d /tmp/m2_delsim.XXXXXX)"
+SCRATCH_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/m2_delsim.XXXXXX")"
 SCRATCH="$SCRATCH_ROOT/work"; mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH_ROOT"' EXIT
 
@@ -48,8 +66,10 @@ if [ -n "${XYZW:-}" ]; then export APPTAINERENV_XYZW="$XYZW" SINGULARITYENV_XYZW
 # LUDECV (default TRUE inside run_delsim_only.sh): pass an explicit override (e.g. LUDECV=FALSE) through.
 if [ -n "${LUDECV:-}" ]; then export APPTAINERENV_LUDECV="$LUDECV" SINGULARITYENV_LUDECV="$LUDECV"; fi
 echo "=== DELSIM inside .sif ===  (BS override XYZP='${XYZP:-}' XYZW='${XYZW:-}'; LUDECV='${LUDECV:-TRUE (default)}')"
-singularity exec --bind /afs:/afs --bind /eos:/eos --bind "$SCRATCH:/work" "$SIF" \
-    bash -lc "cd /work && ./run_delsim_only.sh $NEVMAX $NRUN $EBEAM $VERSION"
+# bash -c, NOT -lc: a login shell would source the user's ~/.bash_profile (HOME is bound) inside the
+# container; run_delsim_only.sh sets its complete environment itself.
+singularity exec "${BINDS[@]}" --bind "$SCRATCH:/work" "$SIF" \
+    bash -c "cd /work && ./run_delsim_only.sh $NEVMAX $NRUN $EBEAM $VERSION"
 RC=$?
 
 echo "=== outputs ==="
@@ -58,5 +78,15 @@ if [ -s "$SCRATCH/simana.sdst" ]; then
   cp "$SCRATCH/simana.sdst" "$OUT_SDST" && echo "DST -> $OUT_SDST ($(stat -c%s "$OUT_SDST") bytes)"
 else
   echo "ERROR: no simana.sdst produced"; RC=1
+fi
+# Optional: keep the full DST (DELANA output, ~3x the sdst) next to the sdst. Opt-in, so the
+# AFS/lxplus default is unchanged. KEEP_FADANA=1 -> <out_sdst minus .sdst>.fadana
+if [ "${KEEP_FADANA:-0}" = 1 ]; then
+  OUT_FADANA="${OUT_SDST%.sdst}.fadana"
+  if [ -s "$SCRATCH/simana.fadana" ]; then
+    cp "$SCRATCH/simana.fadana" "$OUT_FADANA" && echo "FADANA -> $OUT_FADANA ($(stat -c%s "$OUT_FADANA") bytes)"
+  else
+    echo "ERROR: KEEP_FADANA=1 but no simana.fadana produced"; RC=1
+  fi
 fi
 exit $RC
