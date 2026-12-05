@@ -66,3 +66,6 @@ whizard_events*
 *.hepmc3
 *.hepmc
 *.log
+
+# Slurm job logs (slurm/*.sbatch)
+logs/
