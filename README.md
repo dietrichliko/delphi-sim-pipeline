@@ -258,6 +258,13 @@ then a trailing `int record_size`. `record_size = 4 + N*60`. The file ends with 
 - **V0 set (`K=4`):** `{310 K0_S, 3122 Λ, 3112 Σ⁻, 3222 Σ⁺, 3312 Ξ⁻, 3322 Ξ⁰}` and antiparticles.
   **Ω 3334 is intentionally NOT included** (mirrors the native pipeline — do not "fix"). K0_L (130)
   is also not V0 (ctau ~15.3 m, detector-stable).
+- **Spin-3 mesons are relabelled:** PDG codes `xx7` (117, 217, 227, 317, 327, 337, 417, 427, 437) are
+  written as the spin-2 meson with the same quarks (`xx5`). DELSIM's particle table does not know the
+  spin-3 codes and **loops forever** on them (`UPNACO: invalid value code`). Herwig 7.3 makes them in
+  about 26 % of the events. They decay strongly at their production point, so momentum, mass, vertex and
+  family links stay as they are; only the truth label changes. The converter prints how many it changed.
+  After this no other code hung in a survey of 22,000 Herwig and 24,000 Pythia 8 events; **a new
+  generator needs the same check.**
 - **Beams first:** valid particles are `stable_partition`'d so HepMC3 status-4 beams (e⁺e⁻) lead the
   record — DELSIM/JETSET requires the two incoming beams at the front. *(Whizard marks beams status 3,
   not 4; they are still placed as `K=21` but are not hoisted by the status==4 partition — see
@@ -427,9 +434,15 @@ Herwig 7.3 → `events.hepmc3` — but **Herwig emits HepMC2-style `IO_GenEvent`
 
 ```bash
 generators/herwig/generate.sh [nevents=20] [outdir=$PWD/herwig_run]
+# env: HERWIG_SEED (→ Herwig run -s; REQUIRED in production, set by run_generic.sh from its seed)
 ```
 
-- Steering `LEP-DELPHI.in`: e⁺e⁻ → γ/Z → hadrons at 91.187 GeV (`MEee2gZ2qq`).
+- Steering `LEP-DELPHI.in`: e⁺e⁻ → γ/Z → hadrons at 91.2 GeV (`MEee2gZ2qq`), the same energy as the
+  Pythia 8 / Vincia / Sherpa production configs.
+- **`HERWIG_SEED` is mandatory in production** — without it Herwig uses a fixed default seed and all
+  jobs produce identical events.
+- Spin-3 mesons are relabelled by `hepmc2fadgen` ([§4.1](#41-hepmc2fadgen--the-shared-converter)); a
+  converter built before that change makes DELSIM hang on Herwig input.
 - **Herwig decays the V0 set by default** — `LEP-DELPHI.in` sets `{K_S0,Lambda0,Sigma-,Sigma+,Xi-,Xi0}
   :Stable Stable` (`Synchronized` on, so antiparticles inherit). Without this DELSIM loses every V0
   vertex.
@@ -531,6 +544,7 @@ artifact that crosses into the container.
 ```bash
 m2_delsim_lxplus.sh <fadgen_file> [nevmax=20] [ebeam=45.5935] [version=v94c] [out_sdst]
 # env: DELSIM_NRUN (default 100001) = DELSIM run number / RNG seed; vary per job in production
+#      DELSIM_EBEAM = beam energy if $3 is not given (e.g. through run_generic.sh)
 ```
 
 - `$3 EBEAM` default **45.5935** (= eCM 91.187 / 2). `$4 VERSION` default **v94c**.
@@ -582,12 +596,28 @@ in, re-run with `-STITL`):
 > **EBEAM mismatch to note:** `run_delsim_only.sh`'s positional default is **45.625**, but
 > `m2_delsim_lxplus.sh` always passes **45.5935** explicitly, so the in-container default is only seen
 > if you call `run_delsim_only.sh` directly. Pick deliberately.
+>
+> With external generator input EBEAM does not change the events, but it is the beam energy stored in
+> the DST. The generators configured at 91.2 GeV therefore give DSTs that say 45.5935 instead of 45.6
+> unless `DELSIM_EBEAM=45.6` is exported. Scale by the *generated* energy in an analysis.
 
 ### 6.3 Benign noise
 
 A `DCREPT: FATAL ERROR` line in the DELSIM log is **benign banner noise** — the pipeline completes
 and the DST is produced anyway (confirmed in `verify_sif.log`: a 20-event Z→qq run produced a
 552,960-byte `.sdst` despite that line). Don't chase it.
+
+Other messages, traced in the v94c source, the release's own test logs and 60,000 events (20,000 each of
+JETSET 7.3, Pythia 8 and Herwig, half 1994 and half 1995). Rates are per 10,000 events, v94c / v95d:
+
+| Message | Rate | Meaning |
+|---|---|---|
+| `SXSAVE. ***** FATAL error *****` | 91–119 / 84–120 | Not fatal, also in the release test logs. Inconsistent track step (e.g. a secondary with more energy than the incoming particle); the value is corrected, such a secondary is stored with zero momentum. |
+| `FXAMBI: IFAIL=` 40000 or 80000 | 380–554 / 266–345 | Normal. Part of the track ambiguities solved with the simpler method; a limit on steps, not on time. |
+| `FK3TRK called from FSTKFT has not converged` | 402–484 / 291–318 | Track fit, probably harmless; what happens to the track was not traced. |
+| `RBMAIN: Error in calculation of ATB! Undefined coordinates` | 352–410 / none | Barrel muon refit in the short DST; the original muon information is kept. Affects muon tagging only. |
+| `ERROR in HROUT` | once per job | Normal, monitoring histograms only; in all release test logs. |
+| `G100.1: N = 0 < 1`, `G100.2: X = ... < 0` | rare | χ² probability with bad input, probably harmless; calling routine not known. |
 
 ---
 
@@ -683,10 +713,23 @@ One per-job seed drives both the generator RNG and DELSIM's NRUN:
 - **Sherpa prod:** `SEED = (ClusterId % 90000) * 10000 + Process` → Sherpa `-R` via `SHERPA_SEED`.
 - **DELSIM everywhere:** `DELSIM_NRUN = 3000 + SEED % 88000` (RNG range proven by the native pipeline).
 
-> **Seed-wiring caveat for the generic path:** `run_generic.sh` exports a *generator* seed only for
-> Sherpa. Herwig/Whizard/KKMC/pythia8_key4hep get no generator-RNG seed (only DELSIM NRUN), and
-> `condor_generic.sub` passes no seed at all — so parallel generic-path jobs of those generators would
-> produce **correlated/duplicate physics**. The dedicated `*_prod` wrappers solve this; use them.
+- **Generic path:** `run_generic.sh <gen> <nev> <outdir> <seed>` (or `RUN_SEED`) exports the seed as
+  `PYTHIA_SEED`, `SHERPA_SEED` and `HERWIG_SEED`, and sets `DELSIM_NRUN` as above.
+
+**Rules for seeds and event numbers** (traced in the v94c source):
+
+- The DELSIM random seed is `603052111 + NRUN`, so each run has its own sequence. Because `NRUN` wraps,
+  **seeds must be unique modulo 88000 across all samples and years**. Give each sample its own block.
+- **At most 9,000 events per job:** the DELANA smearing seed (`SXRNID`) repeats after 9,213 events in a
+  run. `run_generic.sh` prints a warning above 9,000.
+- Events are numbered 1..N in every job and the run is stored negative in the DST: identify an event by
+  run **and** event number.
+
+> **Seed-wiring caveat for the generic path:** the seed does not reach Whizard and KKMC. Whizard has a
+> fixed `seed = 12345` in `zhad.sin`, so parallel jobs give the **same events**; KKMC was not tested
+> (`run_generic.sh` warns for both). `condor_generic.sub` /
+> `run_generic_condor.sh` still pass no seed at all, for any generator: do not run more than one job with
+> them. Use the `*_prod` wrappers or call `run_generic.sh` with a seed from your own job script.
 
 ### 8.4 The 10 % over-generation buffer (the DELSIM EOF-hang)
 
@@ -878,6 +921,8 @@ container/run_singularity.sh <n_events=200> <job_id=$(date)> <out_dir=$PWD/out> 
 | Symptom | Cause | Fix |
 |---|---|---|
 | DELSIM **spins at ~100 % CPU forever**; log shows `SXLUZE FATAL ERROR 106` | DELSIM read past EOF of the LUJETS input | Over-generate ~10 % (`NEV_GEN = NEV + ceil(NEV/10)`) — already built into `run_generic.sh` / `*_prod` / `PYTHIA_BUFFER`. The `periodic_remove` watchdog is only a backstop. |
+| DELSIM **spins at ~100 % CPU**; log shows `UPNACO: invalid value code` | a particle code DELSIM does not know, e.g. the spin-3 mesons of Herwig | Rebuild `hepmc2fadgen` (it relabels `xx7` → `xx5`, §4.1). For another code, extend `delsimPdg()`. |
+| Log shows `SXSAVE. ***** FATAL error *****`, `FXAMBI`, `FK3TRK`, `RBMAIN`, `HROUT` | known DELSIM/DELANA messages | Ignore, see §6.3. |
 | Log shows `DCREPT: FATAL ERROR` but a DST is still produced | benign DELSIM banner noise | Ignore — the pipeline completed; check the `.sdst` size. |
 | DELSIM "runs" but produces 450 internal-qq events, ignoring your fadgen | `-STITL` given a raw, unfilled title template (IGENER=15, NEVMAX=450) | Use the 2-pass flow in `run_pipeline.sh`: prerun WITHOUT `-STITL` to fill the title, then re-run WITH the `sed`-edited `simlocal_edit.title`. |
 | `libHepMC3.so.4: cannot open shared object file` | HepMC3 3.3 soname is `.so.4` and key4hep doesn't add its libdir to `LD_LIBRARY_PATH` | Rebuild with `build_key4hep.sh` (embeds `-Wl,-rpath`); ensure CVMFS is mounted. |
@@ -894,7 +939,7 @@ container/run_singularity.sh <n_events=200> <job_id=$(date)> <out_dir=$PWD/out> 
 | key4hep libs leak into DELSIM / weird `.sif` crashes | key4hep sourced in the same shell as `singularity exec` | Keep the two subshells isolated; assert a clean host `LD_LIBRARY_PATH` before DELSIM. |
 | `refresh_sif.sh` fails on AFS quota | pulling the ~1.9 GB image into AFS HOME | Pull to node-local `/tmp` with `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` (the script does this). |
 | Long DELSIM run on an lxplus login node disappears | interactive/`nohup` jobs get reaped | Run via `condor_submit ... queue 1`, not `nohup`. |
-| Parallel jobs produce identical events | Sherpa missing `SHERPA_SEED`, or a generic-path generator with no seed wiring | Use the `*_prod` wrappers (proper per-job seeding); Sherpa needs `SHERPA_SEED` (`-R`). |
+| Parallel jobs produce identical events | Sherpa missing `SHERPA_SEED`, Herwig missing `HERWIG_SEED`, or a generator with no seed wiring (Whizard, KKMC) | Use the `*_prod` wrappers or pass a seed to `run_generic.sh` (§8.3). |
 | AFS reads fail mid-job ("no AFS token?") | token expired / not forwarded | `MY.SendCredential=true` in the `.sub`; drivers run `aklog`. Re-`kinit` on the submit host. |
 
 ---
@@ -914,7 +959,7 @@ validated on bigbird25 cluster 11053750 (2026-06-07), and the large ISR on/off p
 | native Pythia8 | validated end-to-end (M1; the ground-truth path) |
 | Pythia8 key4hep (Simple/Vincia) | validated end-to-end; in large production |
 | Sherpa | validated end-to-end; large production complete |
-| Herwig | validated end-to-end through DELSIM; no large ISR production yet |
+| Herwig | validated end-to-end through DELSIM; pilot of 20 × 1,000 events (94c and 95d, 2026-12-29); physics content not yet checked |
 | Whizard | validated end-to-end through DELSIM; no large ISR production yet |
 | KKMCee | parton-level only (hadronization backend broken); parked |
 | KK2F (legacy) | legacy Fortran path; large production deferred |

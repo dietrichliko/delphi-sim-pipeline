@@ -16,7 +16,8 @@ SIF="$REPO/delphi-sim.sif"
 
 FADGEN="${1:?usage: m2_delsim_lxplus.sh <fadgen_file> [nevmax] [ebeam] [version] [out_sdst]}"
 NEVMAX="${2:-20}"
-EBEAM="${3:-45.5935}"          # eCM 91.187 / 2
+EBEAM="${3:-${DELSIM_EBEAM:-45.5935}}"   # arg 3, else $DELSIM_EBEAM, else eCM 91.187 / 2. Only the value in the
+                                  # DST header: set 45.6 for generators running at 91.2
 VERSION="${4:-${DELSIM_VERSION:-v94c}}"   # arg 4, else $DELSIM_VERSION env (used by the sherpa/run_generic path), else v94c
 OUT_SDST="${5:-${FADGEN}.sdst}"   # NB: append, don't strip — AFS paths contain dots (cern.ch)
 NRUN="${DELSIM_NRUN:-100001}"     # DELSIM run number = its RNG seed; vary per job in production

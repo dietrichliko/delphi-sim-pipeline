@@ -10,11 +10,12 @@
 # the converter and DELSIM run in this clean shell (hepmc2fadgen is rpath-self-contained;
 # m2_delsim_lxplus.sh sources no key4hep) -> key4hep libs never leak into the .sif.
 #
-# Usage: run_generic.sh <generator> [nevents=20] [outdir=$PWD/<gen>_prod]
+# Usage: run_generic.sh <generator> [nevents=20] [outdir=$PWD/<gen>_prod] [seed]
+# Exits nonzero if the generator, the converter or DELSIM fails.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GEN="${1:?usage: run_generic.sh <pythia8_key4hep|sherpa|herwig|whizard|kkmc> [nevents] [outdir]}"
+GEN="${1:?usage: run_generic.sh <pythia8_key4hep|sherpa|herwig|whizard|kkmc> [nevents] [outdir] [seed]}"
 NEV="${2:-20}"
 OUTDIR="${3:-$PWD/${GEN}_prod}"
 SEED="${4:-${RUN_SEED:-}}"   # per-job seed: drives the generator RNG AND the DELSIM NRUN. Unset -> defaults.
@@ -27,14 +28,21 @@ echo "=== [$GEN] production: nev=$NEV outdir=$OUTDIR seed=${SEED:-<default>} ===
 
 # Per-job seeding (production): one seed drives the generator RNG and the DELSIM NRUN so parallel
 # condor jobs do not duplicate events / detector fluctuations. The (deferred) condor layer should
-# pass a unique seed per job, e.g. ClusterId*N+Process. NB: SHERPA_SEED is consumed by the sherpa
-# generate.sh; the other key4hep generators still need their own seed wiring (TODO).
+# pass a unique seed per job. The DELSIM run number wraps, so seeds must be unique MODULO 88000
+# across all samples (README 8.3). Whizard and KKMC still need their own seed wiring (TODO).
 if [ -n "$SEED" ]; then
   export SHERPA_SEED="$SEED"
   export PYTHIA_SEED="$SEED"                         # read by closure_gen (pythia8_key4hep)
+  export HERWIG_SEED="$SEED"
   export DELSIM_NRUN="$(( 3000 + SEED % 88000 ))"   # DELSIM RNG range proven by the native pipeline
-  echo "    seed=$SEED -> SHERPA_SEED/PYTHIA_SEED=$SEED  DELSIM_NRUN=$DELSIM_NRUN"
+  echo "    seed=$SEED -> SHERPA_SEED/PYTHIA_SEED/HERWIG_SEED=$SEED  DELSIM_NRUN=$DELSIM_NRUN"
+  case "$GEN" in
+    whizard) echo "WARNING: the seed does not reach whizard (fixed in zhad.sin): parallel jobs generate the SAME events" ;;
+    kkmc)    echo "WARNING: the seed does not reach kkmc: parallel jobs may generate the same events" ;;
+  esac
 fi
+# The DELANA smearing seed (SXRNID) repeats after 9213 events in one run.
+[ "$NEV" -le 9000 ] || echo "WARNING: $NEV events in one run; keep to 9000 or fewer (README 8.3)"
 
 # 1) generate -> events.hepmc3  (each generate.sh sources key4hep in its own process)
 # Over-generate a 10% buffer for EVERY generator. DELSIM occasionally skips an event, so to reach
@@ -51,14 +59,15 @@ case "$GEN" in
   pythia8_key4hep)  bash "$GENDIR/generate.sh" "$NEV_GEN" "${PYTHIA_CONFIG:-}" "$OUTDIR" ;;   # e.g. generators/pythia8/config_z_bb.txt
   whizard)          bash "$GENDIR/generate.sh" "$OUTDIR" "$NEV_GEN" ;;   # n_events override (2nd arg)
   *) echo "ERROR: unknown generator '$GEN'"; exit 1 ;;
-esac
+esac || { echo "ERROR: generator '$GEN' failed"; exit 1; }
 [ -s "$OUTDIR/events.hepmc3" ] || { echo "ERROR: no $OUTDIR/events.hepmc3 produced"; exit 1; }
 
 # 2) convert -> fort.26  (rpath-self-contained; NO key4hep in this shell -> keeps DELSIM clean)
 echo "--- convert (hepmc2fadgen) ---"
-"$REPO/hepmc2fadgen" "$OUTDIR/events.hepmc3" "$OUTDIR/fort.26"
+"$REPO/hepmc2fadgen" "$OUTDIR/events.hepmc3" "$OUTDIR/fort.26" \
+  || { echo "ERROR: hepmc2fadgen failed"; exit 1; }
 
 # 3) DELSIM in the .sif -> DST  (m2_delsim_lxplus.sh sources no key4hep)
 echo "--- DELSIM ---"
-bash "$REPO/m2_delsim_lxplus.sh" "$OUTDIR/fort.26" "$NEV"
+bash "$REPO/m2_delsim_lxplus.sh" "$OUTDIR/fort.26" "$NEV" || { echo "ERROR: DELSIM step failed"; exit 1; }
 echo "=== [$GEN] DONE -> $OUTDIR/fort.26.sdst ==="

@@ -12,6 +12,8 @@
 # both via deduce_reader.
 #
 # Usage: generate.sh [nevents=20] [outdir=$PWD/herwig_run]
+# env: HERWIG_SEED (-> Herwig run -s; REQUIRED in production, set by run_generic.sh). Unset ->
+#      Herwig's fixed default seed, i.e. the same events in every job.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,7 +35,13 @@ export LHAPDF_DATA_PATH="/cvmfs/sft.cern.ch/lcg/external/lhapdfsets/current:$(lh
 mkdir -p "$OUTDIR"; cd "$OUTDIR"
 echo "$(Herwig --version 2>/dev/null | head -1)  nev=$NEV  outdir=$OUTDIR"
 Herwig read "$HERE/LEP-DELPHI.in" > read.log 2>&1 || { echo "ERROR: Herwig read failed"; tail -15 read.log; exit 1; }
-Herwig run LEP-DELPHI.run -N "$NEV" > run.log 2>&1 || { echo "ERROR: Herwig run failed"; tail -15 run.log; exit 1; }
+SEED_ARGS=()
+if [ -n "${HERWIG_SEED:-}" ]; then
+  SEED_ARGS=(-s "$HERWIG_SEED"); echo "Herwig seed: $HERWIG_SEED"
+else
+  echo "WARNING: HERWIG_SEED unset -> Herwig's default seed, every such run gives the same events"
+fi
+Herwig run LEP-DELPHI.run -N "$NEV" ${SEED_ARGS[@]+"${SEED_ARGS[@]}"} > run.log 2>&1 || { echo "ERROR: Herwig run failed"; tail -15 run.log; exit 1; }
 if [ -s herwig_events ]; then
   cp -f herwig_events events.hepmc3
   echo "HepMC3 -> $OUTDIR/events.hepmc3 ($(stat -c%s events.hepmc3) bytes)"

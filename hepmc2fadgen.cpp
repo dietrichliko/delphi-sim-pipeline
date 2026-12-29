@@ -26,6 +26,9 @@
 //    4 beam) + PDG-based V0 tagging — NOT from any Pythia-specific status code,
 //    so the same tool works for Sherpa/Whizard/etc.
 //
+//  * Spin-3 mesons (PDG code xx7) are relabelled to the spin-2 meson with the same
+//    quarks (xx5), see delsimPdg(): DELSIM loops forever on a code it does not know.
+//
 // Closure target: for Pythia8 input this should reproduce EventWriter's fort.26
 // (final-state set + decay tree), modulo benign intermediate status-code labels.
 
@@ -50,6 +53,17 @@ using namespace HepMC3;
 // Matches pythia8_generate.cpp exactly: K0_S, Lambda, Sigma-, Sigma+, Xi-, Xi0.
 // (NB: Omega 3334 is intentionally NOT here — mirrors the current converter.)
 static const std::set<int> kV0AbsPdg = {310, 3122, 3112, 3222, 3312, 3322};
+
+// PDG code as DELSIM must see it. DELSIM's particle table (UPNACO) has no spin-3 mesons
+// (117, 217, 227, 317, 327, 337, 417, 427, 437): it prints "UPNACO: invalid value code"
+// and then spins at 100% CPU. Herwig 7.3 makes them in about 1 of 4 Z -> hadrons events.
+// They decay strongly, at their production point, so only the label matters: use the spin-2
+// meson with the same quarks. Momentum, mass, vertex and family links are not changed.
+static int delsimPdg(int pdg) {
+    const int a = std::abs(pdg);
+    if (a > 100 && a < 1000 && a % 10 == 7) return pdg > 0 ? pdg - 2 : pdg + 2;
+    return pdg;
+}
 
 // Mirror of EventWriter::isValidParticle, applied to a HepMC3 particle.
 static bool isValidParticle(const ConstGenParticlePtr& p) {
@@ -106,7 +120,7 @@ static int lujetsStatus(int hepmc_status, int pdg, bool has_valid_daughters) {
 class FadgenWriter {
 public:
     explicit FadgenWriter(const std::string& filename)
-        : events_written_(0), n_k11_(0), n_k11_displaced_(0) {
+        : events_written_(0), n_k11_(0), n_k11_displaced_(0), n_spin3_(0) {
         out_.open(filename, std::ios::binary);
         if (!out_) { std::cerr << "Error opening " << filename << std::endl; std::exit(1); }
     }
@@ -118,6 +132,7 @@ public:
             std::cout << "Decayed hadrons tagged K(,1)=11: " << n_k11_
                       << ", of which with a displaced first daughter in the generator record: "
                       << n_k11_displaced_ << std::endl;
+            std::cout << "Spin-3 mesons relabelled to spin-2 (unknown to DELSIM): " << n_spin3_ << std::endl;
             if (n_k11_ > 0 && n_k11_displaced_ == 0)
                 std::cerr << "WARNING: the generator record carries NO decay-vertex displacement "
                           << "(all V identical along decay chains). With LUDECV TRUE, DELSIM would "
@@ -214,7 +229,8 @@ public:
             int k[5];
             const std::pair<int,int> kd = findValidDaughters(p);
             k[0] = lujetsStatus(p->status(), p->pid(), kd.first != 0);
-            k[1] = p->pid();
+            k[1] = delsimPdg(p->pid());
+            if (k[1] != p->pid()) ++n_spin3_;
             k[2] = findValidMother(p);
             k[3] = kd.first;
             k[4] = kd.second;
@@ -277,6 +293,7 @@ private:
     int events_written_;
     long n_k11_;            // decayed hadrons written with K(,1)=11
     long n_k11_displaced_;  // ... whose first daughter's production vertex differs from theirs
+    long n_spin3_;          // spin-3 mesons written with the spin-2 code
 };
 
 int main(int argc, char* argv[]) {
