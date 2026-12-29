@@ -119,6 +119,14 @@ delphi-pythia8-pipeline/
 │   │   └── condor_kk2f*.sub / submit_condor_kk2f.sh
 │   └── hepmc3/    read_hepmc.sh / README.md       EXTERNAL HepMC3 drop-in path (audit → convert)
 │
+├── slurm/       smoke_test.sbatch              Slurm job for CBE.next (Vienna), see §8.9
+├── cmsconnect/                                 CMS Connect jobs, pinned to T2_AT_Vienna, see §8.10
+│   ├── make_tarball.sh / k4_pinned.sh          builds and packs pipeline.tgz with a pinned key4hep release
+│   ├── job.sh                                  Pythia 8 or Herwig, whole chain, output to EOS
+│   ├── job_qqps.sh                             original DELPHI generator (JETSET 7.3 inside DELSIM)
+│   ├── {pythia8,herwig,qqps}.sub               submit files, 1994 and 1995
+│   └── local.sh                                runs a job script on the submit node, a few events
+│
 ├── container/   run_singularity.sh / README.md    LOCAL run path: stock cmssw/el9 + CVMFS, no CERN net/Condor
 └── .github/workflows/
     ├── docker.yml          builds & publishes the two images (delphi-sim + delphi-kk2f) to GHCR + Docker Hub
@@ -820,6 +828,48 @@ Two things to know when using the output: DELSIM occasionally skips a generator 
 (= 1-based FADGEN record index), not by position; and the converter's absolute
 `sDST_LUJ_GenParticles.vertex` coordinates carry a units bug (true mm + the same in cm), so use
 vertex *differences* (in cm, ×10 → mm) only.
+
+### 8.9 Slurm on CBE.next (`slurm/smoke_test.sbatch`)
+
+Runs the generic path outside CERN: no AFS, DELPHI condition data from CVMFS, key4hep steps in the
+key4hep EL9 image if the host OS is not supported (`k4_reexec.sh`). It pulls the image into
+`$SCRATCHDIR` once, rebuilds `hepmc2fadgen` if its source is newer, and copies the DSTs to the Vienna EOS.
+
+```bash
+mkdir -p logs                                             # in the repo root
+sbatch slurm/smoke_test.sbatch [nevents=20] [pythia8_key4hep|herwig]
+# CBE.next exports only SCRATCHDIR: pass other settings explicitly
+sbatch --export=SCRATCHDIR,RUN_SEED=5001 slurm/smoke_test.sbatch 100
+```
+
+- Needs a **plain** grid proxy in `~/.globus/x509up_u<uid>`: a CMS VOMS proxy has no quota in `/eos/vbc/group`.
+- `RUN_SEED` defaults to 1234; give every job its own (§8.3). Env: `PYTHIA_CONFIG`, `TAG`, `EOS_BASE`, `XYZP`/`XYZW`.
+- Default is 1994 (v94c). For 1995 export `DELSIM_VERSION=v95d` **and** the 95d beam spot (§6.2).
+
+### 8.10 CMS Connect (`cmsconnect/`)
+
+Grid jobs through CMS Connect, pinned to T2_AT_Vienna. Everything except the tarball comes from CVMFS;
+the DELPHI image runs nested in the grid container.
+
+```bash
+cd cmsconnect
+./make_tarball.sh                       # builds with key4hep 2026-04-08, writes pipeline.tgz; rerun after changes
+./local.sh herwig 5 95                  # optional test on the submit node (pythia8_key4hep | herwig | qqps)
+mkdir -p logs                           # then set outbase, nevents and first_seed in the .sub
+condor_submit herwig.sub                # or pythia8.sub, qqps.sub
+```
+
+- `job.sh <pythia8_key4hep|herwig> <nevents|check> <seed> <output URL|none> [94|95]` sets the DELSIM version
+  and the data beam spot of the year and keeps both DSTs. Exit codes are listed in the script.
+- `job_qqps.sh <nevents> <seed> <output URL|none> [94|95] [archive|data]` runs DELSIM's internal qq̄
+  generator (JETSET 7.3 with DELPHI fixes, tuning of 26/10/94). `archive` uses the release beam spot and
+  2 × 45.625 GeV like the qqps samples in the Open Data; `data` uses the settings of `job.sh`.
+- Each `.sub` has 20 jobs, 1994 and 1995. **Change `first_seed` for a new sample** (§8.3).
+- Measured in the pilot (60 × 1,000 events, 2026-12-29): about 1.0–1.3 s per event, 28 kB per event for the
+  short DST and 90 kB for the full one. Memory request 2900 MB. For more than about 5,000 events per job
+  raise both `timeout 2h` in the job script and `+MaxWallTimeMins`.
+- Use a CMS VOMS proxy and `/eos/vbc/experiments/cms/store/user/...`; it has no quota in `/eos/vbc/group`.
+- Jobs default to rhel7, hence `+REQUIRED_OS = "rhel9"`.
 
 ---
 

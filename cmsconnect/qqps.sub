@@ -1,0 +1,26 @@
+# Original DELPHI generator (JETSET 7.3), set up like the archived qqps samples, at Vienna: 10 jobs for 1994 (process 0-9) and 10 for 1995 (10-19).
+# Run ./make_tarball.sh first, then submit in this directory: mkdir -p logs && condor_submit qqps.sub
+# The seeds first_seed ... +19 below were used by the pilot of 2026-12-29. A NEW SAMPLE NEEDS ITS OWN
+# BLOCK, unique modulo 88000 (DELSIM run = 3000 + seed % 88000), and at most 9000 events per job.
+outbase                 = root://eos.grid.vbc.ac.at//eos/vbc/experiments/cms/store/user/liko/delphi/test
+nevents                 = 1000
+first_seed              = 2100
+year                    = 94 + $(Process) / 10
+seed_expr               = $(first_seed) + $(Process)
+universe                = vanilla
+executable              = job_qqps.sh
+arguments               = $(nevents) $INT(seed_expr) $(outbase)/$(ClusterId).$(Process) $INT(year)
+transfer_input_files    = pipeline.tgz
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files   = ""
+request_cpus            = 1
+request_memory          = 2900 MB
+request_disk            = 10 GB
++DESIRED_Sites          = "T2_AT_Vienna"
++REQUIRED_OS            = "rhel9"
++MaxWallTimeMins        = 180
+log                     = logs/$(ClusterId).log
+output                  = logs/$(ClusterId).$(Process).out
+error                   = logs/$(ClusterId).$(Process).err
+queue 20

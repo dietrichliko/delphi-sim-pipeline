@@ -69,3 +69,7 @@ whizard_events*
 
 # Slurm job logs (slurm/*.sbatch)
 logs/
+
+# CMS Connect: job tarball and local test runs
+cmsconnect/pipeline.tgz
+cmsconnect/local.*/

@@ -45,7 +45,8 @@ fi
 [ -e delphi-sim.sif ] || ln -s "$SIF_STORE" delphi-sim.sif
 
 # 2) converter (key4hep is sourced inside build_key4hep.sh's own process)
-[ -x hepmc2fadgen ] || bash build_key4hep.sh hepmc2fadgen
+# rebuilt if the source is newer: an old binary makes DELSIM hang on Herwig events
+[ hepmc2fadgen -nt hepmc2fadgen.cpp ] || bash build_key4hep.sh hepmc2fadgen
 
 # 3) generate -> convert -> DELSIM
 # 94c DATA beam spot (cm): DELSIM's v94c default is not centred on data -> PV / impact parameters off.
@@ -65,7 +66,7 @@ ls -l "$OUTDIR"
 EOS_URL="${EOS_URL:-root://eos.grid.vbc.ac.at}"
 EOS_OUT="${EOS_BASE:-/eos/vbc/group/cms/dietrich.liko/delphi-sim}/${TAG:-smoke}/${GEN}_${SLURM_JOB_ID}"
 gzip -c "$OUTDIR/fort.26" > "$OUTDIR/fort.26.gz"   # GEN record actually fed to DELSIM (truth alignment)
-for f in fort.26.sdst fort.26.fadana fort.26.gz gen.log; do
+for f in fort.26.sdst fort.26.fadana fort.26.gz gen.log run.log; do   # gen.log: Pythia 8, run.log: Herwig
   [ -e "$OUTDIR/$f" ] || continue
   xrdcp --cksum adler32 --path "$OUTDIR/$f" "$EOS_URL/$EOS_OUT/$f"   # --path creates dirs; no --force
 done
