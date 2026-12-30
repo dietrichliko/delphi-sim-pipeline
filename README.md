@@ -125,6 +125,7 @@ delphi-pythia8-pipeline/
 │   ├── job.sh                                  Pythia 8 or Herwig, whole chain, output to EOS
 │   ├── job_qqps.sh                             original DELPHI generator (JETSET 7.3 inside DELSIM)
 │   ├── {pythia8,herwig,qqps}.sub               submit files, 1994 and 1995
+│   ├── test.sub                                one small Herwig test job
 │   └── local.sh                                runs a job script on the submit node, a few events
 │
 ├── container/   run_singularity.sh / README.md    LOCAL run path: stock cmssw/el9 + CVMFS, no CERN net/Condor
