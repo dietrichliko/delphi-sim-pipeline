@@ -1,0 +1,30 @@
+# Five small test jobs, 100 events each, for the combinations not yet run on the grid with these files:
+# Pythia 8 and JETSET for 1994 and 1995, Herwig for 1995 (Herwig 1994: test.sub, cluster 1460871).
+# Run ./make_tarball.sh first, then: mkdir -p logs && condor_submit test_all.sub
+# Seeds 2500-2504 -> DELSIM runs 5500-5504. Change the seeds for every new test (README 8.3).
+outbase                 = root://eos.grid.vbc.ac.at//eos/vbc/experiments/cms/store/user/liko/delphi/test
+nevents                 = 100
+universe                = vanilla
+executable              = $(script)
+arguments               = $(gen) $(nevents) $(seed) $(outbase)/$(ClusterId).$(Process) $(year)
+transfer_input_files    = pipeline.tgz
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files   = ""
+request_cpus            = 1
+request_memory          = 2900 MB
+request_disk            = 10 GB
++DESIRED_Sites          = "T2_AT_Vienna"
++REQUIRED_OS            = "rhel9"
++MaxWallTimeMins        = 180
+log                     = logs/$(ClusterId).log
+output                  = logs/$(ClusterId).$(Process).out
+error                   = logs/$(ClusterId).$(Process).err
+# job_qqps.sh takes no generator argument, so its last column is empty
+queue script, seed, year, gen from (
+  job.sh, 2500, 94, pythia8_key4hep
+  job.sh, 2501, 95, pythia8_key4hep
+  job_qqps.sh, 2502, 94
+  job_qqps.sh, 2503, 95
+  job.sh, 2504, 95, herwig
+)
