@@ -125,7 +125,8 @@ delphi-pythia8-pipeline/
 │   ├── job.sh                                  Pythia 8 or Herwig, whole chain, output to EOS
 │   ├── job_qqps.sh                             original DELPHI generator (JETSET 7.3 inside DELSIM)
 │   ├── {pythia8,herwig,qqps}.sub               submit files, 1994 and 1995
-│   ├── test.sub                                one small Herwig test job
+│   ├── test.sub / test_all.sub                 small test jobs: one Herwig job / five for all generators
+│   ├── qqps_94_40k.sub                         40,000 old-chain events for 1994
 │   └── local.sh                                runs a job script on the submit node, a few events
 │
 ├── container/   run_singularity.sh / README.md    LOCAL run path: stock cmssw/el9 + CVMFS, no CERN net/Condor
@@ -608,7 +609,7 @@ in, re-run with `-STITL`):
 >
 > With external generator input EBEAM does not change the events, but it is the beam energy stored in
 > the DST. The generators configured at 91.2 GeV therefore give DSTs that say 45.5935 instead of 45.6
-> unless `DELSIM_EBEAM=45.6` is exported. Scale by the *generated* energy in an analysis.
+> unless `DELSIM_EBEAM=45.6` is exported (`cmsconnect/job.sh` does it). Scale by the *generated* energy in an analysis.
 
 ### 6.3 Benign noise
 
@@ -861,7 +862,7 @@ condor_submit herwig.sub                # or pythia8.sub, qqps.sub
 ```
 
 - `job.sh <pythia8_key4hep|herwig> <nevents|check> <seed> <output URL|none> [94|95]` sets the DELSIM version
-  and the data beam spot of the year and keeps both DSTs. Exit codes are listed in the script.
+  and the data beam spot of the year, stores 45.6 GeV as beam energy and keeps both DSTs. Exit codes are listed in the script.
 - `job_qqps.sh <nevents> <seed> <output URL|none> [94|95] [archive|data]` runs DELSIM's internal qq̄
   generator (JETSET 7.3 with DELPHI fixes, tuning of 26/10/94). `archive` uses the release beam spot and
   2 × 45.625 GeV like the qqps samples in the Open Data; `data` uses the settings of `job.sh`.

@@ -54,6 +54,7 @@ export KEY4HEP_SETUP="$TOP/pipeline/k4_pinned.sh"
 [ "$NEV" = check ] && { echo "CHECK OK"; exit 0; }
 
 export KEEP_FADANA=1
+export DELSIM_EBEAM=45.6   # beam energy in the DST; both generator cards use eCM = 91.2
 export PYTHIA_CONFIG="$TOP/pipeline/generators/pythia8_key4hep/config_default_isr_on.txt"   # used by Pythia 8 only
 T0=$(date +%s)
 timeout 2h bash pipeline/run_generic.sh "$GEN" "$NEV" "$TOP/out" "$SEED" 2>&1 | tee run.log
