@@ -3,7 +3,7 @@
 # (the condor_submit wrapper of CMS Connect ignores settings on the command line)
 # Output: <outbase>/<sample>/<seed>/. The list files are the record of the used seeds: keep them in git.
 # Extend a sample with a new list. NEVER SUBMIT A SEED TWICE, except to repeat a failed job.
-list                    = prod_round1.list
+list                    = prod_round2.list
 nevents                 = 5000
 outbase                 = root://eos.grid.vbc.ac.at//eos/vbc/experiments/cms/store/user/liko/delphi/prod
 universe                = vanilla
