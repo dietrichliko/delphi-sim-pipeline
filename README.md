@@ -872,7 +872,7 @@ condor_submit herwig.sub                # or pythia8.sub, qqps.sub
   short DST and 90 kB for the full one. Memory request 2900 MB. For more than about 5,000 events per job
   raise `+MaxWallTimeMins` (the job scripts stop after 4 h).
 - **Production:** `./prod_list.sh prod_round1.list py94 200` adds 200 jobs with the next free seeds to a list,
-  `condor_submit list=prod_round1.list prod.sub` submits it (5,000 events per job). Extend with a new list. The lists are the
+  `condor_submit prod.sub` submits the list named in it (5,000 events per job). Extend with a new list. The lists are the
   record of the used seeds, keep them in git. The image is pinned in the job scripts; keep `pipeline.tgz` unchanged as well.
 - Use a CMS VOMS proxy and `/eos/vbc/experiments/cms/store/user/...`; it has no quota in `/eos/vbc/group`.
 - Jobs default to rhel7, hence `+REQUIRED_OS = "rhel9"`.
