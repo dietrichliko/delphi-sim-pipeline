@@ -7,7 +7,8 @@
 set -uo pipefail
 GEN="${1:?generator}"; NEV="${2:?nevents or check}"; SEED="${3:?seed}"; OUT="${4:?output URL or none}"; YEAR="${5:-94}"
 TOP="$PWD"
-IMAGE=/cvmfs/unpacked.cern.ch/registry.hub.docker.com/jingyucms/delphi-pythia8:latest
+# delphi-pythia8:latest of 2026-12-31, pinned so that all rounds of a production use the same software
+IMAGE=/cvmfs/unpacked.cern.ch/.flat/27/27a6e56c17263caaf9d378c85207565958b2264a71d53f43c7fc8b6d0b4dc9c0
 fail() { echo "ERROR: $2"; exit "$1"; }
 NEED=()
 case "$GEN" in   # generator binary, its log in out/ and its card
@@ -57,7 +58,7 @@ export KEEP_FADANA=1
 export DELSIM_EBEAM=45.6   # beam energy in the DST; both generator cards use eCM = 91.2
 export PYTHIA_CONFIG="$TOP/pipeline/generators/pythia8_key4hep/config_default_isr_on.txt"   # used by Pythia 8 only
 T0=$(date +%s)
-timeout 2h bash pipeline/run_generic.sh "$GEN" "$NEV" "$TOP/out" "$SEED" 2>&1 | tee run.log
+timeout 4h bash pipeline/run_generic.sh "$GEN" "$NEV" "$TOP/out" "$SEED" 2>&1 | tee run.log
 RC=${PIPESTATUS[0]}
 T1=$(date +%s)
 echo "TIMING: $((T1-T0)) s for $NEV events (rc=$RC)"

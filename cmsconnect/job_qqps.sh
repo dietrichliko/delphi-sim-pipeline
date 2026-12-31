@@ -9,7 +9,8 @@ set -uo pipefail
 NEV="${1:?nevents}"; SEED="${2:?seed}"; OUT="${3:?output URL or none}"; YEAR="${4:-94}"
 SPOT="${5:-archive}"
 TOP="$PWD"
-IMAGE=/cvmfs/unpacked.cern.ch/registry.hub.docker.com/jingyucms/delphi-pythia8:latest
+# delphi-pythia8:latest of 2026-12-31, pinned so that all rounds of a production use the same software
+IMAGE=/cvmfs/unpacked.cern.ch/.flat/27/27a6e56c17263caaf9d378c85207565958b2264a71d53f43c7fc8b6d0b4dc9c0
 DDB=/cvmfs/delphi.cern.ch/condition-data
 fail() { echo "ERROR: $2"; exit "$1"; }
 
@@ -64,7 +65,7 @@ EOF
 
 export APPTAINERENV_DELPHI_DDB="$DDB" SINGULARITYENV_DELPHI_DDB="$DDB"
 T0=$(date +%s)
-timeout 2h singularity exec --bind /cvmfs:/cvmfs --bind "$W:/work" "$IMAGE" \
+timeout 4h singularity exec --bind /cvmfs:/cvmfs --bind "$W:/work" "$IMAGE" \
   bash -c 'cd /work && bash ./run_qqps.sh "$@"' _ "$NEV" "$NRUN" "$EBEAM" "$XYZP" "$XYZW" "$DELSIM_VERSION" 2>&1 | tee run.log
 RC=$?
 echo "TIMING: $(( $(date +%s)-T0 )) s for $NEV events (rc=$RC)"

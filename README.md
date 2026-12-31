@@ -126,6 +126,7 @@ delphi-pythia8-pipeline/
 │   ├── job_qqps.sh                             original DELPHI generator (JETSET 7.3 inside DELSIM)
 │   ├── {pythia8,herwig,qqps}.sub               submit files, 1994 and 1995
 │   ├── test.sub / test_all.sub                 small test jobs: one Herwig job / five for all generators
+│   ├── prod.sub / prod_list.sh / prod_*.list   production: submit file, tool for the job lists, lists of used seeds
 │   ├── qqps_94_40k.sub                         40,000 old-chain events for 1994
 │   └── local.sh                                runs a job script on the submit node, a few events
 │
@@ -869,7 +870,10 @@ condor_submit herwig.sub                # or pythia8.sub, qqps.sub
 - Each `.sub` has 20 jobs, 1994 and 1995. **Change `first_seed` for a new sample** (§8.3).
 - Measured in the pilot (60 × 1,000 events, 2026-12-29): about 1.0–1.3 s per event, 28 kB per event for the
   short DST and 90 kB for the full one. Memory request 2900 MB. For more than about 5,000 events per job
-  raise both `timeout 2h` in the job script and `+MaxWallTimeMins`.
+  raise `+MaxWallTimeMins` (the job scripts stop after 4 h).
+- **Production:** `./prod_list.sh prod_round1.list py94 200` adds 200 jobs with the next free seeds to a list,
+  `condor_submit list=prod_round1.list prod.sub` submits it (5,000 events per job). Extend with a new list. The lists are the
+  record of the used seeds, keep them in git. The image is pinned in the job scripts; keep `pipeline.tgz` unchanged as well.
 - Use a CMS VOMS proxy and `/eos/vbc/experiments/cms/store/user/...`; it has no quota in `/eos/vbc/group`.
 - Jobs default to rhel7, hence `+REQUIRED_OS = "rhel9"`.
 
