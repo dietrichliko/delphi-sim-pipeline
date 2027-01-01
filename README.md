@@ -874,6 +874,9 @@ condor_submit herwig.sub                # or pythia8.sub, qqps.sub
 - **Production:** `./prod_list.sh prod_round1.list py94 200` adds 200 jobs with the next free seeds to a list,
   `condor_submit prod.sub` submits the list named in it (5,000 events per job). Extend with a new list. The lists are the
   record of the used seeds, keep them in git. The image is pinned in the job scripts; keep `pipeline.tgz` unchanged as well.
+- **Nanoaod:** `./nano_list.sh nano_round1.list` lists all complete production files and the archived KK2f tau pairs that are in no
+  `nano_*.list` yet, `condor_submit nano.sub` converts and validates them with delphi-nanoaod (about 20 files per job).
+  Pack the release first, see `nano.sub`. Repeated jobs overwrite their own output.
 - Use a CMS VOMS proxy and `/eos/vbc/experiments/cms/store/user/...`; it has no quota in `/eos/vbc/group`.
 - Jobs default to rhel7, hence `+REQUIRED_OS = "rhel9"`.
 

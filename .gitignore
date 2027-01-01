@@ -72,4 +72,5 @@ logs/
 
 # CMS Connect: job tarball and local test runs
 cmsconnect/pipeline.tgz
+cmsconnect/nanoaod.tgz
 cmsconnect/local.*/
